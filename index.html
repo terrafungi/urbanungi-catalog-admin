@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>UrbanFungi — Générateur products.json</title>
+  <style>
+    :root { --b:#111; --g:#f5f5f5; --w:#fff; --bd:#e6e6e6; --r:16px; }
+    body{ font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial; margin:0; background:var(--g); color:var(--b); }
+    header{ position:sticky; top:0; background:rgba(245,245,245,.9); backdrop-filter: blur(8px); border-bottom:1px solid var(--bd); }
+    .wrap{ max-width:1100px; margin:0 auto; padding:14px; }
+    h1{ font-size:18px; margin:0; }
+    .row{ display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+    button{ border:1px solid var(--bd); background:var(--w); padding:10px 12px; border-radius:12px; font-weight:800; cursor:pointer; }
+    button.primary{ background:var(--b); color:var(--w); border-color:var(--b); }
+    button.danger{ background:#fff; border-color:#f0b4b4; color:#b00020; }
+    button:disabled{ opacity:.6; cursor:not-allowed; }
+    input, select, textarea{ width:100%; box-sizing:border-box; padding:10px 12px; border:1px solid var(--bd); border-radius:12px; background:#fff; }
+    textarea{ min-height:90px; resize:vertical; }
+    .grid{ display:grid; grid-template-columns: 360px 1fr; gap:12px; }
+    @media (max-width: 980px){ .grid{ grid-template-columns:1fr; } }
+
+    .card{ background:#fff; border:1px solid var(--bd); border-radius:var(--r); padding:12px; }
+    .card h2{ font-size:14px; margin:0 0 10px; }
+    .muted{ opacity:.7; font-size:12px; }
+    .list{ display:grid; gap:10px; }
+    .prodItem{ display:flex; gap:10px; align-items:flex-start; padding:10px; border:1px solid var(--bd); border-radius:14px; background:#fff; }
+    .thumb{ width:68px; height:68px; border-radius:12px; border:1px solid var(--bd); background:#fafafa; overflow:hidden; display:flex; align-items:center; justify-content:center; }
+    .thumb img{ width:100%; height:100%; object-fit:cover; display:block; }
+    .prodMeta{ flex:1; }
+    .pill{ display:inline-flex; gap:6px; align-items:center; padding:5px 10px; border-radius:999px; border:1px solid var(--bd); font-size:12px; font-weight:800; background:#fff; }
+    .pill.on{ background:#eafff1; border-color:#b6f5cc; }
+    .pill.off{ background:#fff5f5; border-color:#f2b9b9; }
+    .two{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .three{ display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; }
+    .hr{ height:1px; background:var(--bd); margin:12px 0; }
+    .mini{ font-size:12px; }
+    .photoRow{ display:flex; gap:8px; align-items:center; }
+    .photoRow input{ flex:1; }
+    .tagRow{ display:flex; gap:8px; flex-wrap:wrap; }
+    .vRow{ display:grid; grid-template-columns: 1fr 1fr auto; gap:8px; align-items:center; margin-top:8px; }
+    .vRow button{ padding:9px 10px; }
+    code{ background:#f6f6f6; padding:2px 6px; border-radius:8px; border:1px solid #eee; }
+  </style>
+</head>
+<body>
+<header>
+  <div class="wrap row" style="justify-content:space-between;">
+    <div>
+      <h1>🍄 UrbanFungi — Générateur <code>products.json</code></h1>
+      <div class="muted">100% local (pas de base), hébergeable gratuitement (GitHub Pages). Export / Import JSON.</div>
+    </div>
+    <div class="row">
+      <button id="btnNew" class="primary">➕ Nouveau produit</button>
+      <button id="btnExport">⬇️ Export JSON</button>
+      <button id="btnImport">⬆️ Import JSON</button>
+      <input id="importFile" type="file" accept="application/json" style="display:none" />
+    </div>
+  </div>
+</header>
+
+<div class="wrap grid">
+  <!-- Left: list -->
+  <div class="card">
+    <h2>📦 Produits</h2>
+    <div class="two" style="margin-bottom:10px;">
+      <input id="q" placeholder="Rechercher…" />
+      <select id="filterCat">
+        <option value="">Toutes catégories</option>
+      </select>
+    </div>
+    <div class="row" style="margin-bottom:10px;">
+      <button id="btnSaveLocal">💾 Sauver dans le navigateur</button>
+      <button id="btnLoadLocal">📥 Charger depuis le navigateur</button>
+      <button id="btnClearLocal" class="danger">🧹 Reset local</button>
+    </div>
+    <div class="muted mini">Astuce : utilisez des URL d’images publiques pour la mini-app Telegram. L’upload local peut gonfler le JSON (base64).</div>
+    <div class="hr"></div>
+    <div id="list" class="list"></div>
+  </div>
+
+  <!-- Right: editor -->
+  <div class="card">
+    <h2>✏️ Éditeur produit</h2>
+    <div id="empty" class="muted">Sélectionnez un produit à gauche ou cliquez “Nouveau produit”.</div>
+
+    <div id="editor" style="display:none">
+      <div class="two">
+        <div>
+          <label class="mini">Nom</label>
+          <input id="name" />
+        </div>
+        <div>
+          <label class="mini">Catégorie</label>
+          <input id="category" placeholder="ex: Microdose, Packs…" />
+        </div>
+      </div>
+
+      <div class="two" style="margin-top:10px;">
+        <div>
+          <label class="mini">ID / slug (auto si vide)</label>
+          <input id="id" placeholder="ex: microdose-pack" />
+        </div>
+        <div class="row" style="align-items:flex-end;">
+          <label class="pill" id="activePill" style="cursor:pointer; user-select:none;">
+            <input id="active" type="checkbox" style="width:auto; margin:0;" />
+            Actif
+          </label>
+        </div>
+      </div>
+
+      <div style="margin-top:10px;">
+        <label class="mini">Description</label>
+        <textarea id="description" placeholder="Description courte du produit…"></textarea>
+      </div>
+
+      <div class="hr"></div>
+
+      <h2 style="margin-top:0;">🖼️ Photos (URLs ou upload local)</h2>
+      <div class="muted mini">Recommandé : URLs publiques (Imgur, votre site, etc.). Upload local = base64 (JSON plus lourd).</div>
+
+      <div class="row" style="margin-top:8px;">
+        <input id="photoUrl" placeholder="https://… (URL image)" />
+        <button id="btnAddPhoto">➕ Ajouter URL</button>
+        <input id="photoFile" type="file" accept="image/*" />
+      </div>
+
+      <div id="photos" class="tagRow" style="margin-top:10px;"></div>
+
+      <div class="hr"></div>
+
+      <h2 style="margin-top:0;">⚖️ Variantes (poids + prix)</h2>
+      <div class="three">
+        <input id="vWeight" placeholder="Poids (ex: 1g)" />
+        <input id="vPrice" type="number" step="0.01" placeholder="Prix (€)" />
+        <button id="btnAddVariant">➕ Ajouter</button>
+      </div>
+
+      <div id="variants"></div>
+
+      <div class="hr"></div>
+
+      <div class="row" style="justify-content:space-between;">
+        <div class="muted mini">Le produit exporté contient : <code>photos[]</code> + <code>variants[]</code> + <code>active</code>.</div>
+        <div class="row">
+          <button id="btnDuplicate">📄 Dupliquer</button>
+          <button id="btnDelete" class="danger">🗑️ Supprimer</button>
+          <button id="btnUpdate" class="primary">✅ Enregistrer</button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+
+  function slugify(s="") {
+    return s.toString().trim().toLowerCase()
+      .normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+      .replace(/[^a-z0-9]+/g,"-")
+      .replace(/^-+|-+$/g,"")
+      .slice(0, 75);
+  }
+
+  // State
+  let products = [];
+  let selectedId = null;
+
+  function defaultProduct() {
+    return {
+      id: "",
+      name: "",
+      category: "",
+      description: "",
+      active: true,
+      photos: [],
+      variants: [] // [{weight:"1g", price:12.00, active:true}]
+    };
+  }
+
+  function ensureId(p) {
+    if (!p.id) p.id = slugify(p.name || ("produit-" + Math.random().toString(16).slice(2)));
+  }
+
+  function refreshCategoryFilter() {
+    const set = new Set(products.map(p => (p.category||"").trim()).filter(Boolean));
+    const sel = $("filterCat");
+    const cur = sel.value;
+    sel.innerHTML = `<option value="">Toutes catégories</option>` + [...set].sort().map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+    sel.value = cur;
+  }
+
+  function escapeHtml(s="") {
+    return s.replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+  }
+
+  function pickThumb(p) {
+    const u = (p.photos && p.photos[0]) ? p.photos[0] : "";
+    return u;
+  }
+
+  function renderList() {
+    const q = $("q").value.trim().toLowerCase();
+    const cat = $("filterCat").value.trim();
+    const list = $("list");
+
+    const filtered = products
+      .filter(p => !cat || (p.category||"") === cat)
+      .filter(p => !q || (p.name||"").toLowerCase().includes(q) || (p.id||"").toLowerCase().includes(q))
+      .sort((a,b) => (a.name||"").localeCompare(b.name||"", "fr"));
+
+    list.innerHTML = filtered.map(p => {
+      const on = !!p.active;
+      const pill = on ? "on" : "off";
+      const label = on ? "Actif" : "Inactif";
+      const thumb = pickThumb(p);
+      return `
+        <div class="prodItem" data-id="${escapeHtml(p.id)}" style="cursor:pointer;">
+          <div class="thumb">${thumb ? `<img src="${escapeHtml(thumb)}" />` : "—"}</div>
+          <div class="prodMeta">
+            <div style="font-weight:900;">${escapeHtml(p.name || "Produit sans nom")}</div>
+            <div class="muted">${escapeHtml(p.category || "Sans catégorie")} • <code>${escapeHtml(p.id||"")}</code></div>
+            <div style="margin-top:6px" class="pill ${pill}">${label} • ${p.variants?.length||0} variante(s) • ${(p.photos?.length||0)} photo(s)</div>
+          </div>
+        </div>
+      `;
+    }).join("") || `<div class="muted">Aucun produit.</div>`;
+
+    list.querySelectorAll(".prodItem").forEach(el => {
+      el.addEventListener("click", () => selectProduct(el.dataset.id));
+    });
+  }
+
+  function setEditorVisible(v) {
+    $("empty").style.display = v ? "none" : "block";
+    $("editor").style.display = v ? "block" : "none";
+  }
+
+  function selectProduct(id) {
+    const p = products.find(x => x.id === id);
+    if (!p) return;
+    selectedId = id;
+    setEditorVisible(true);
+
+    $("name").value = p.name || "";
+    $("category").value = p.category || "";
+    $("id").value = p.id || "";
+    $("description").value = p.description || "";
+    $("active").checked = !!p.active;
+    updateActivePill();
+
+    renderPhotos(p);
+    renderVariants(p);
+  }
+
+  function updateActivePill() {
+    const on = $("active").checked;
+    $("activePill").className = "pill " + (on ? "on" : "off");
+  }
+
+  function renderPhotos(p) {
+    const box = $("photos");
+    const photos = p.photos || [];
+    box.innerHTML = photos.map((u, idx) => `
+      <span class="pill">
+        <span style="max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(u)}</span>
+        <button data-del="${idx}" style="padding:6px 10px; border-radius:10px;">✖</button>
+        ${idx>0 ? `<button data-up="${idx}" style="padding:6px 10px; border-radius:10px;">⬆</button>` : ""}
+        ${idx<photos.length-1 ? `<button data-down="${idx}" style="padding:6px 10px; border-radius:10px;">⬇</button>` : ""}
+      </span>
+    `).join("") || `<div class="muted mini">Aucune photo.</div>`;
+
+    box.querySelectorAll("button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const del = btn.getAttribute("data-del");
+        const up = btn.getAttribute("data-up");
+        const down = btn.getAttribute("data-down");
+        const prod = products.find(x => x.id === selectedId);
+        if (!prod) return;
+
+        if (del !== null) prod.photos.splice(Number(del), 1);
+        if (up !== null) {
+          const i = Number(up);
+          [prod.photos[i-1], prod.photos[i]] = [prod.photos[i], prod.photos[i-1]];
+        }
+        if (down !== null) {
+          const i = Number(down);
+          [prod.photos[i+1], prod.photos[i]] = [prod.photos[i], prod.photos[i+1]];
+        }
+        renderPhotos(prod);
+        renderList();
+      });
+    });
+  }
+
+  function renderVariants(p) {
+    const box = $("variants");
+    const vs = p.variants || [];
+    box.innerHTML = vs.map((v, idx) => `
+      <div class="vRow">
+        <input value="${escapeHtml(v.weight||"")}" data-w="${idx}" />
+        <input type="number" step="0.01" value="${Number(v.price||0).toFixed(2)}" data-p="${idx}" />
+        <div class="row">
+          <label class="pill ${v.active ? "on":"off"}" style="gap:8px;">
+            <input type="checkbox" ${v.active ? "checked":""} data-a="${idx}" style="width:auto;margin:0;" />
+            Actif
+          </label>
+          <button class="danger" data-delv="${idx}">🗑️</button>
+          ${idx>0 ? `<button data-upv="${idx}">⬆</button>` : ""}
+          ${idx<vs.length-1 ? `<button data-downv="${idx}">⬇</button>` : ""}
+        </div>
+      </div>
+    `).join("");
+
+    // Bind edits
+    box.querySelectorAll("input[data-w]").forEach(inp => {
+      inp.addEventListener("input", () => {
+        const prod = products.find(x => x.id === selectedId);
+        if (!prod) return;
+        const i = Number(inp.dataset.w);
+        prod.variants[i].weight = inp.value.trim();
+        renderList();
+      });
+    });
+    box.querySelectorAll("input[data-p]").forEach(inp => {
+      inp.addEventListener("input", () => {
+        const prod = products.find(x => x.id === selectedId);
+        if (!prod) return;
+        const i = Number(inp.dataset.p);
+        prod.variants[i].price = Number(inp.value || 0);
+        renderList();
+      });
+    });
+    box.querySelectorAll("input[data-a]").forEach(inp => {
+      inp.addEventListener("change", () => {
+        const prod = products.find(x => x.id === selectedId);
+        if (!prod) return;
+        const i = Number(inp.dataset.a);
+        prod.variants[i].active = inp.checked;
+        renderVariants(prod);
+        renderList();
+      });
+    });
+
+    box.querySelectorAll("button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const prod = products.find(x => x.id === selectedId);
+        if (!prod) return;
+
+        const del = btn.getAttribute("data-delv");
+        const up = btn.getAttribute("data-upv");
+        const down = btn.getAttribute("data-downv");
+
+        if (del !== null) prod.variants.splice(Number(del), 1);
+        if (up !== null) {
+          const i = Number(up);
+          [prod.variants[i-1], prod.variants[i]] = [prod.variants[i], prod.variants[i-1]];
+        }
+        if (down !== null) {
+          const i = Number(down);
+          [prod.variants[i+1], prod.variants[i]] = [prod.variants[i], prod.variants[i+1]];
+        }
+        renderVariants(prod);
+        renderList();
+      });
+    });
+  }
+
+  function addNewProduct() {
+    const p = defaultProduct();
+    p.name = "Nouveau produit";
+    ensureId(p);
+    products.push(p);
+    refreshCategoryFilter();
+    renderList();
+    selectProduct(p.id);
+  }
+
+  function saveCurrentProduct() {
+    if (!selectedId) return;
+    const p = products.find(x => x.id === selectedId);
+    if (!p) return;
+
+    p.name = $("name").value.trim();
+    p.category = $("category").value.trim();
+    p.description = $("description").value.trim();
+    p.active = $("active").checked;
+
+    const customId = $("id").value.trim();
+    if (customId && customId !== p.id) {
+      // Ensure unique
+      const newId = slugify(customId);
+      if (products.some(x => x.id === newId)) {
+        alert("Cet ID/slug existe déjà. Choisissez un autre.");
+        $("id").value = p.id;
+      } else {
+        p.id = newId;
+        selectedId = newId;
+      }
+    }
+
+    ensureId(p);
+    $("id").value = p.id;
+
+    refreshCategoryFilter();
+    renderList();
+    alert("✅ Produit enregistré");
+  }
+
+  function duplicateProduct() {
+    if (!selectedId) return;
+    const p = products.find(x => x.id === selectedId);
+    if (!p) return;
+
+    const copy = JSON.parse(JSON.stringify(p));
+    copy.id = slugify((copy.name || "produit") + "-" + Math.random().toString(16).slice(2,6));
+    copy.name = (copy.name || "Produit") + " (copie)";
+    products.push(copy);
+    refreshCategoryFilter();
+    renderList();
+    selectProduct(copy.id);
+  }
+
+  function deleteProduct() {
+    if (!selectedId) return;
+    const p = products.find(x => x.id === selectedId);
+    if (!p) return;
+    if (!confirm(`Supprimer "${p.name}" ?`)) return;
+
+    products = products.filter(x => x.id !== selectedId);
+    selectedId = null;
+    setEditorVisible(false);
+    refreshCategoryFilter();
+    renderList();
+  }
+
+  function exportJson() {
+    // Clean & sort a bit
+    const out = products.map(p => ({
+      id: p.id,
+      nom: p.name,
+      categorie: p.category,
+      description: p.description,
+      actif: !!p.active,
+      photos: (p.photos || []).filter(Boolean),
+      variantes: (p.variants || [])
+        .filter(v => (v.weight||"").trim())
+        .map(v => ({ poids: v.weight.trim(), prix: Number(v.price||0), actif: !!v.active }))
+    }));
+
+    const blob = new Blob([JSON.stringify(out, null, 2)], {type:"application/json"});
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "products.json";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  function importJsonFile(file) {
+    const r = new FileReader();
+    r.onload = () => {
+      try {
+        const data = JSON.parse(r.result);
+        if (!Array.isArray(data)) throw new Error("JSON invalide (attendu: tableau)");
+        products = data.map(x => ({
+          id: (x.id||""),
+          name: (x.nom||x.name||""),
+          category: (x.categorie||x.category||""),
+          description: (x.description||""),
+          active: x.actif ?? x.active ?? true,
+          photos: x.photos || x.images || [],
+          variants: (x.variantes || x.variants || []).map(v => ({
+            weight: v.poids || v.weight || "",
+            price: Number(v.prix || v.price || 0),
+            active: v.actif ?? v.active ?? true
+          }))
+        }));
+        // Ensure ids
+        products.forEach(ensureId);
+        refreshCategoryFilter();
+        renderList();
+        alert("✅ Import OK");
+      } catch (e) {
+        alert("Import impossible : " + e.message);
+      }
+    };
+    r.readAsText(file);
+  }
+
+  function saveLocal() {
+    localStorage.setItem("uf_products", JSON.stringify(products));
+    alert("✅ Sauvé dans le navigateur");
+  }
+  function loadLocal() {
+    const raw = localStorage.getItem("uf_products");
+    if (!raw) return alert("Aucune sauvegarde locale.");
+    try {
+      products = JSON.parse(raw) || [];
+      products.forEach(ensureId);
+      refreshCategoryFilter();
+      renderList();
+      alert("✅ Chargé");
+    } catch {
+      alert("Sauvegarde locale invalide.");
+    }
+  }
+  function clearLocal() {
+    if (!confirm("Effacer la sauvegarde locale ?")) return;
+    localStorage.removeItem("uf_products");
+    alert("OK");
+  }
+
+  async function fileToDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result);
+      r.onerror = reject;
+      r.readAsDataURL(file);
+    });
+  }
+
+  // Bind UI
+  $("btnNew").addEventListener("click", addNewProduct);
+  $("btnUpdate").addEventListener("click", saveCurrentProduct);
+  $("btnDuplicate").addEventListener("click", duplicateProduct);
+  $("btnDelete").addEventListener("click", deleteProduct);
+  $("btnExport").addEventListener("click", exportJson);
+
+  $("btnImport").addEventListener("click", () => $("importFile").click());
+  $("importFile").addEventListener("change", (e) => {
+    const f = e.target.files?.[0];
+    if (f) importJsonFile(f);
+    e.target.value = "";
+  });
+
+  $("btnSaveLocal").addEventListener("click", saveLocal);
+  $("btnLoadLocal").addEventListener("click", loadLocal);
+  $("btnClearLocal").addEventListener("click", clearLocal);
+
+  $("q").addEventListener("input", renderList);
+  $("filterCat").addEventListener("change", renderList);
+  $("active").addEventListener("change", updateActivePill);
+
+  $("btnAddPhoto").addEventListener("click", () => {
+    if (!selectedId) return alert("Sélectionnez un produit.");
+    const url = $("photoUrl").value.trim();
+    if (!url) return;
+    const p = products.find(x => x.id === selectedId);
+    p.photos.push(url);
+    $("photoUrl").value = "";
+    renderPhotos(p);
+    renderList();
+  });
+
+  $("photoFile").addEventListener("change", async (e) => {
+    if (!selectedId) return alert("Sélectionnez un produit.");
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 350 * 1024) {
+      alert("Image assez lourde. Astuce: utilisez plutôt une URL publique. (Base64 gonfle le JSON)");
+      // on continue quand même
+    }
+    const dataUrl = await fileToDataUrl(file);
+    const p = products.find(x => x.id === selectedId);
+    p.photos.push(dataUrl);
+    e.target.value = "";
+    renderPhotos(p);
+    renderList();
+  });
+
+  $("btnAddVariant").addEventListener("click", () => {
+    if (!selectedId) return alert("Sélectionnez un produit.");
+    const w = $("vWeight").value.trim();
+    const pr = Number($("vPrice").value || 0);
+    if (!w) return alert("Entrez un poids (ex: 1g).");
+    const p = products.find(x => x.id === selectedId);
+    p.variants.push({ weight: w, price: pr, active: true });
+    $("vWeight").value = "";
+    $("vPrice").value = "";
+    renderVariants(p);
+    renderList();
+  });
+
+  // Init with local if present
+  (function init(){
+    const raw = localStorage.getItem("uf_products");
+    if (raw) {
+      try { products = JSON.parse(raw) || []; } catch {}
+    }
+    if (!products.length) {
+      products = [];
+    }
+    products.forEach(ensureId);
+    refreshCategoryFilter();
+    renderList();
+  })();
+</script>
+</body>
+</html>
